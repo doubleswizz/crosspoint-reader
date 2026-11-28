@@ -24,10 +24,18 @@ class NetworkModeSelectionActivity final : public UiListActivity {
  public:
   explicit NetworkModeSelectionActivity(GfxRenderer& renderer, MappedInputManager& mappedInput);
 
+#if !defined(CROSSPOINT_ENABLE_OPDS) || CROSSPOINT_ENABLE_OPDS
 #if FREEINK_CAP_USB_MSC
   static constexpr int MAX_ITEM_COUNT = 5;
 #else
   static constexpr int MAX_ITEM_COUNT = 4;
+#endif
+#else
+#if FREEINK_CAP_USB_MSC
+  static constexpr int MAX_ITEM_COUNT = 4;
+#else
+  static constexpr int MAX_ITEM_COUNT = 3;
+#endif
 #endif
 
   void onModeSelected(NetworkMode mode);

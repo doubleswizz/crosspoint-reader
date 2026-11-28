@@ -51,7 +51,6 @@
   </div>
 
   <div id="wifi-container"></div>
-  <div id="opds-container"></div>
   <div id="bookorbit-container"></div>
 
   </main>
@@ -501,162 +500,12 @@
     }
   }
 
-  // --- OPDS Server Management ---
-  // Dynamically renders an editable list of OPDS servers, communicating with the
-  // /api/opds REST endpoints. Password fields are never pre-filled for security;
-  // the "(unchanged)" placeholder indicates an existing password is preserved on save.
-  let opdsServers = [];
-
-  const OPDS_MAX_CUSTOM_HEADERS = 2;
-
-  function renderOpdsHeaderRows(srv, id) {
-    const headers = srv.headers || [];
-    let html = '';
-    for (let i = 0; i < OPDS_MAX_CUSTOM_HEADERS; i++) {
-      const header = headers[i] || {name: '', hasValue: false};
-      html +=
-        '<div class="setting-row">' +
-          '<span class="setting-name">Header ' + (i + 1) + ' Name</span>' +
-          '<span class="setting-control"><input type="text" id="opds-header' + i + '-name-' + id + '" value="' + escapeHtml(header.name || '') + '"></span>' +
-        '</div>' +
-        '<div class="setting-row">' +
-          '<span class="setting-name">Header ' + (i + 1) + ' Value</span>' +
-          '<span class="setting-control"><input type="password" id="opds-header' + i + '-value-' + id + '" placeholder="' + (header.hasValue ? '(unchanged)' : '') + '"></span>' +
-        '</div>';
-    }
-    return html;
-  }
-
-  function renderOpdsServer(srv, idx) {
-    const isNew = idx === -1;
-    const id = isNew ? 'new' : idx;
-    return '<div class="item-box" id="opds-' + id + '" oninput="enableItemSave(this)">' +
-      '<div class="setting-row">' +
-        '<span class="setting-name">Server Name</span>' +
-        '<span class="setting-control"><input type="text" id="opds-name-' + id + '" value="' + escapeHtml(srv.name || '') + '"></span>' +
-      '</div>' +
-      '<div class="setting-row">' +
-        '<span class="setting-name">URL</span>' +
-        '<span class="setting-control"><input type="text" id="opds-url-' + id + '" value="' + escapeHtml(srv.url || '') + '"></span>' +
-      '</div>' +
-      '<div class="setting-row">' +
-        '<span class="setting-name">Username</span>' +
-        '<span class="setting-control"><input type="text" id="opds-user-' + id + '" value="' + escapeHtml(srv.username || '') + '"></span>' +
-      '</div>' +
-      '<div class="setting-row">' +
-        '<span class="setting-name">Password</span>' +
-        '<span class="setting-control"><input type="password" id="opds-pass-' + id + '" placeholder="' + (srv.hasPassword ? '(unchanged)' : '') + '"></span>' +
-      '</div>' +
-      renderOpdsHeaderRows(srv, id) +
-      '<div class="item-actions">' +
-        '<button class="btn-small btn-save-server" onclick="saveOpdsServer(' + idx + ')" disabled>Save</button>' +
-        (isNew ? '' : '<button class="btn-small btn-delete" onclick="deleteOpdsServer(' + idx + ')">Delete</button>') +
-      '</div>' +
-    '</div>';
-  }
-
-  function renderOpdsSection() {
-    const container = document.getElementById('opds-container');
-    let html = '<div class="card"><h2>OPDS Servers</h2>';
-
-    if (opdsServers.length === 0) {
-      html += '<p style="color:var(--label-color);text-align:center;">No OPDS servers configured</p>';
-    } else {
-      opdsServers.forEach(function(srv, idx) {
-        html += renderOpdsServer(srv, idx);
-      });
-    }
-
-    html += '<div style="margin-top:12px;text-align:center;">' +
-      '<button class="btn-small btn-add" onclick="addOpdsServer()">+ Add Server</button>' +
-    '</div></div>';
-    container.innerHTML = html;
-  }
-
-  async function loadOpdsServers() {
-    try {
-      const resp = await fetch('/api/opds');
-      if (!resp.ok) throw new Error('Failed to load');
-      opdsServers = await resp.json();
-      renderOpdsSection();
-    } catch (e) {
-      console.error('OPDS load error:', e);
-    }
-  }
-
-  function addOpdsServer() {
-    const container = document.getElementById('opds-container');
-    const card = container.querySelector('.card');
-    const addBtn = card.querySelector('.btn-add').parentElement;
-    // Prevent multiple unsaved new-server forms at once (idx -1 → id "new")
-    if (document.getElementById('opds-new')) return;
-    addBtn.insertAdjacentHTML('beforebegin', renderOpdsServer({name:'',url:'',username:'',hasPassword:false,headers:[]}, -1));
-  }
-
-  async function saveOpdsServer(idx) {
-    const id = idx === -1 ? 'new' : idx;
-    const data = {
-      name: document.getElementById('opds-name-' + id).value,
-      url: document.getElementById('opds-url-' + id).value,
-      username: document.getElementById('opds-user-' + id).value,
-    };
-    // Only include password in payload when the user actually typed something;
-    // omitting it tells the server to keep the existing password.
-    const pass = document.getElementById('opds-pass-' + id).value;
-    if (pass) data.password = pass;
-
-    // Same rule per header: omit "value" to keep that slot's existing value unchanged.
-    const headers = [];
-    for (let i = 0; i < OPDS_MAX_CUSTOM_HEADERS; i++) {
-      const name = document.getElementById('opds-header' + i + '-name-' + id).value.trim();
-      const value = document.getElementById('opds-header' + i + '-value-' + id).value;
-      const header = {name: name};
-      // Also send an explicit (empty) value when the name was cleared, so the
-      // server can tell "delete this header" apart from "leave value unchanged".
-      if (value || !name) header.value = value;
-      headers.push(header);
-    }
-    data.headers = headers;
-
-    if (idx >= 0) data.index = idx;
-
-    try {
-      const resp = await fetch('/api/opds', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify(data)
-      });
-      if (!resp.ok) throw new Error(await resp.text());
-      showWebToast('OPDS server saved!', false);
-      await loadOpdsServers();
-    } catch (e) {
-      showWebToast('Error: ' + e.message, true);
-    }
-  }
-
-  async function deleteOpdsServer(idx) {
-    if (!await showWebConfirm('Delete this OPDS server?')) return;
-    try {
-      const resp = await fetch('/api/opds/delete', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({index: idx})
-      });
-      if (!resp.ok) throw new Error(await resp.text());
-      showWebToast('OPDS server deleted', false);
-      await loadOpdsServers();
-    } catch (e) {
-      showWebToast('Error: ' + e.message, true);
-    }
-  }
-
   // Sequential, not concurrent: the device's web server handles one client
   // connection at a time, and simultaneous fetches on page load can
   // stall long enough inside a single response to trip the firmware watchdog.
   (async () => {
     await loadSettings();
     await loadWifiNetworks();
-    await loadOpdsServers();
     await loadBookOrbit();
   })();
 

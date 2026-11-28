@@ -16,7 +16,9 @@
 
 #include "CrossPointSettings.h"
 #include "HomeButtonSettings.h"
+#if !defined(CROSSPOINT_ENABLE_KOREADER) || CROSSPOINT_ENABLE_KOREADER
 #include "KOReaderCredentialStore.h"
+#endif
 #include "ReaderFontSizes.h"
 #include "ReaderLineSpacing.h"
 #include "activities/settings/SettingsActivity.h"

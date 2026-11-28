@@ -14,12 +14,16 @@
 #include "Activity.h"
 #include "CrossPointSettings.h"
 #include "HapticFeedback.h"
+#if !defined(CROSSPOINT_ENABLE_OPDS) || CROSSPOINT_ENABLE_OPDS
 #include "OpdsServerStore.h"
+#endif
 #include "SdCardFontSystem.h"
 #include "bookorbit/BookOrbitActivity.h"
 #include "boot_sleep/BootActivity.h"
 #include "boot_sleep/SleepActivity.h"
+#if !defined(CROSSPOINT_ENABLE_OPDS) || CROSSPOINT_ENABLE_OPDS
 #include "browser/OpdsBookBrowserActivity.h"
+#endif
 #include "components/HeaderBackTapTarget.h"
 #include "components/UiAppHelpers.h"
 #include "home/CrashActivity.h"
@@ -32,7 +36,9 @@
 #include "plugins/PluginCatalogActivity.h"
 #include "reader/ReaderActivity.h"
 #include "reader/RemoteTurnGate.h"
+#if !defined(CROSSPOINT_ENABLE_OPDS) || CROSSPOINT_ENABLE_OPDS
 #include "settings/OpdsServerListActivity.h"
+#endif
 #include "settings/SettingsListActivity.h"
 #include "util/BmpViewerActivity.h"
 #include "util/FrontlightPanelActivity.h"
@@ -326,6 +332,7 @@ void ActivityManager::goToLibrary() {
 }
 
 void ActivityManager::goToBrowser() {
+#if !defined(CROSSPOINT_ENABLE_OPDS) || CROSSPOINT_ENABLE_OPDS
   const auto& servers = OPDS_STORE.getServers();
   // Skip the server picker when there's only one server configured
   if (servers.size() == 1) {
@@ -333,6 +340,7 @@ void ActivityManager::goToBrowser() {
   } else {
     replaceActivity(std::make_unique<OpdsServerListActivity>(renderer, mappedInput, true));
   }
+#endif
 }
 
 void ActivityManager::goToPlugins() {

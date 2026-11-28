@@ -146,10 +146,12 @@ class CrossPointWebServer {
     size_t bufferPos = 0;
   } fontUpload;
 
+#if !defined(CROSSPOINT_ENABLE_OPDS) || CROSSPOINT_ENABLE_OPDS
   // OPDS server handlers
   void handleGetOpdsServers() const;
   void handlePostOpdsServer();
   void handleDeleteOpdsServer();
+#endif
 
   // BookOrbit handlers
   void handleGetBookOrbit() const;

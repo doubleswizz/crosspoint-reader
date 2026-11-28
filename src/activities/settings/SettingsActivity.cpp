@@ -23,11 +23,15 @@
 #include "CrossPointSettings.h"
 #include "FontDownloadActivity.h"
 #include "HomeButtonSettingsActivity.h"
+#if !defined(CROSSPOINT_ENABLE_KOREADER) || CROSSPOINT_ENABLE_KOREADER
 #include "KOReaderSettingsActivity.h"
+#endif
 #include "KeyboardLayoutsActivity.h"
 #include "LanguageSelectActivity.h"
 #include "MappedInputManager.h"
+#if !defined(CROSSPOINT_ENABLE_OPDS) || CROSSPOINT_ENABLE_OPDS
 #include "OpdsServerListActivity.h"
+#endif
 #include "OtaUpdateActivity.h"
 #include "SdCardFontSystem.h"
 #include "SdFirmwareUpdateActivity.h"
@@ -199,8 +203,12 @@ void SettingsActivity::rebuildSettings() {
   if (bleturner::status().compiledIn) {
     addAction(SettingsSection::Network, StrId::STR_BT_PAGE_TURNER, SettingAction::Bluetooth);
   }
+#if !defined(CROSSPOINT_ENABLE_KOREADER) || CROSSPOINT_ENABLE_KOREADER
   addAction(SettingsSection::Network, StrId::STR_KOREADER_SYNC, SettingAction::KOReaderSync);
+#endif
+#if !defined(CROSSPOINT_ENABLE_OPDS) || CROSSPOINT_ENABLE_OPDS
   addAction(SettingsSection::Network, StrId::STR_OPDS_SERVERS, SettingAction::OPDSBrowser);
+#endif
   addAction(SettingsSection::Network, StrId::STR_BOOKORBIT, SettingAction::BookOrbit);
   addAction(SettingsSection::Network, StrId::STR_PLUGINS, SettingAction::Plugins);
 
@@ -414,12 +422,16 @@ void SettingsActivity::toggleSelectedSetting() {
           LOG_ERR("SETTINGS", "OOM: ClockSettingsActivity");
         }
         break;
+#if !defined(CROSSPOINT_ENABLE_KOREADER) || CROSSPOINT_ENABLE_KOREADER
       case SettingAction::KOReaderSync:
         startActivityForResult(std::make_unique<KOReaderSettingsActivity>(renderer, mappedInput), resultHandler);
         break;
+#endif
+#if !defined(CROSSPOINT_ENABLE_OPDS) || CROSSPOINT_ENABLE_OPDS
       case SettingAction::OPDSBrowser:
         startActivityForResult(std::make_unique<OpdsServerListActivity>(renderer, mappedInput), resultHandler);
         break;
+#endif
       case SettingAction::BookOrbit:
         startActivityForResult(std::make_unique<BookOrbitSettingsActivity>(renderer, mappedInput), resultHandler);
         break;

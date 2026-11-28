@@ -41,7 +41,9 @@
 #include "ClippingStore.h"
 #include "CrossPointSettings.h"
 #include "FontInstaller.h"
+#if !defined(CROSSPOINT_ENABLE_OPDS) || CROSSPOINT_ENABLE_OPDS
 #include "OpdsServerStore.h"
+#endif
 #include "ProtectedPaths.h"
 #include "SdCardFontSystem.h"
 #include "SettingsList.h"
@@ -339,9 +341,11 @@ class CrossPointWebServer::RouteHandler final : public RequestHandler {
         {"/api/fonts/upload", HTTP_POST, [](S& s) { s.handleFontUpload(); }, [](S& s) { s.handleFontUploadData(); }},
         {"/api/fonts/delete", HTTP_POST, [](S& s) { s.handleFontDelete(); }, nullptr},
 
+#if !defined(CROSSPOINT_ENABLE_OPDS) || CROSSPOINT_ENABLE_OPDS
         {"/api/opds", HTTP_GET, [](S& s) { s.handleGetOpdsServers(); }, nullptr},
         {"/api/opds", HTTP_POST, [](S& s) { s.handlePostOpdsServer(); }, nullptr},
         {"/api/opds/delete", HTTP_POST, [](S& s) { s.handleDeleteOpdsServer(); }, nullptr},
+#endif
 
         {"/api/bookorbit", HTTP_GET, [](S& s) { s.handleGetBookOrbit(); }, nullptr},
         {"/api/bookorbit", HTTP_POST, [](S& s) { s.handlePostBookOrbit(); }, nullptr},
@@ -1765,6 +1769,7 @@ void CrossPointWebServer::handlePostSettings() {
   server->send(200, "text/plain", String("Applied ") + String(applied) + " setting(s)");
 }
 
+#if !defined(CROSSPOINT_ENABLE_OPDS) || CROSSPOINT_ENABLE_OPDS
 // ---- OPDS Server API ----
 
 void CrossPointWebServer::handleGetOpdsServers() const {
@@ -1932,6 +1937,7 @@ void CrossPointWebServer::handleDeleteOpdsServer() {
   LOG_DBG("WEB", "Deleted OPDS server at index %d", idx);
   server->send(200, "text/plain", "OK");
 }
+#endif
 
 // ---- BookOrbit API ----
 

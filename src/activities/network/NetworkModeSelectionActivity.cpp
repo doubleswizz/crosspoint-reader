@@ -5,7 +5,9 @@
 
 #include "CrossPointSettings.h"
 #include "MappedInputManager.h"
+#if !defined(CROSSPOINT_ENABLE_OPDS) || CROSSPOINT_ENABLE_OPDS
 #include "OpdsServerStore.h"
+#endif
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
 
@@ -23,7 +25,9 @@ constexpr ModeRow MODE_ROWS[] = {
     {NetworkMode::JOIN_NETWORK, StrId::STR_JOIN_NETWORK, StrId::STR_JOIN_DESC, UIIcon::Wifi},
     {NetworkMode::CONNECT_CALIBRE, StrId::STR_CALIBRE_WIRELESS, StrId::STR_CALIBRE_DESC, UIIcon::Library},
     {NetworkMode::CREATE_HOTSPOT, StrId::STR_CREATE_HOTSPOT, StrId::STR_HOTSPOT_DESC, UIIcon::Hotspot},
+#if !defined(CROSSPOINT_ENABLE_OPDS) || CROSSPOINT_ENABLE_OPDS
     {NetworkMode::OPDS_BROWSER, StrId::STR_OPDS_BROWSER, StrId::STR_OPDS_DESC, UIIcon::Book},
+#endif
 #if FREEINK_CAP_USB_MSC
     {NetworkMode::USB_DRIVE, StrId::STR_USB_DRIVE, StrId::STR_USB_DRIVE_DESC, UIIcon::Usb},
 #endif
@@ -35,7 +39,11 @@ NetworkModeSelectionActivity::NetworkModeSelectionActivity(GfxRenderer& renderer
     : UiListActivity("NetworkModeSelection", renderer, mappedInput) {
   // Home shows OPDS in its Plugins slot while plugins are off and a server
   // exists, so the row is listed here only in the other cases.
+#if !defined(CROSSPOINT_ENABLE_OPDS) || CROSSPOINT_ENABLE_OPDS
   const bool opdsOnHome = !SETTINGS.pluginsEnabled && OPDS_STORE.hasServers();
+#else
+  const bool opdsOnHome = true;
+#endif
   // Static for the screen's lifetime, so built once here rather than every
   // buildScreen() call.
   for (const ModeRow& row : MODE_ROWS) {

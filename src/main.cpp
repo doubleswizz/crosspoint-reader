@@ -37,11 +37,15 @@
 #include "BundledSdFonts.h"
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
+#if !defined(CROSSPOINT_ENABLE_KOREADER) || CROSSPOINT_ENABLE_KOREADER
 #include "KOReaderCredentialStore.h"
+#endif
 #include "LcpPassphraseStore.h"
 #include "MappedInputManager.h"
+#if !defined(CROSSPOINT_ENABLE_OPDS) || CROSSPOINT_ENABLE_OPDS
 #include "OpdsServerStore.h"
 #include "OpdsTokenStore.h"
+#endif
 #include "RecentBooksStore.h"
 #include "SdCardFontSystem.h"
 #include "WifiCredentialStore.h"
@@ -52,10 +56,14 @@
 #include "fontIds.h"
 #include "network/BookOrbitClient.h"
 #include "platform/UsbSerialJtagHandoff.h"
+#if !defined(CROSSPOINT_ENABLE_KOREADER) || CROSSPOINT_ENABLE_KOREADER
 #include "sync/SyncEngine.h"
+#endif
 #include "util/ButtonNavigator.h"
 #include "util/PluginEvents.h"
+#if !defined(CROSSPOINT_ENABLE_SCREENSHOTS) || CROSSPOINT_ENABLE_SCREENSHOTS
 #include "util/ScreenshotUtil.h"
+#endif
 #include "util/SlideSwitch.h"
 #include "util/Timezones.h"
 
@@ -499,6 +507,7 @@ static void deliverSleepPluginEvents(const bool allowNetwork) {
   if (joinWifiForSleep(true)) pluginevents::drain(&renderer);
 }
 
+#if !defined(CROSSPOINT_ENABLE_KOREADER) || CROSSPOINT_ENABLE_KOREADER
 // Sync On Sleep: syncs the book the reader was showing. Runs after the sleep
 // screen is up, so the reader's memory is free and nothing is drawn afterwards.
 static void syncBookOnSleep(const bool allowNetwork) {
@@ -527,6 +536,7 @@ static void syncBookOnSleep(const bool allowNetwork) {
 #endif
   syncEngine::syncOnSleep();
 }
+#endif
 
 // Pre-sleep BookOrbit push. prepareForSleep() (run by deliverSleepPluginEvents) has just written the final
 // reading position and flagged it pendingSync; join Wi-Fi via the shared sleep helper (multi-SSID scan,
@@ -622,7 +632,9 @@ void enterDeepSleep(bool fromTimeout = false) {
     Storage.remove(SLEEP_FRAME_FILE);
   }
 
+#if !defined(CROSSPOINT_ENABLE_KOREADER) || CROSSPOINT_ENABLE_KOREADER
   syncBookOnSleep(bluetoothStopped);
+#endif
 
   // Tear down WiFi so the modem power domain isn't held alive across deep sleep.
   // Wake from deep sleep is effectively a chip reset, so no state needs to survive.
@@ -798,10 +810,16 @@ void setup() {
   timezones::applyToClock();
   RECENT_BOOKS.loadFromFile();
   I18N.setLanguage(static_cast<Language>(SETTINGS.language));
+#if !defined(CROSSPOINT_ENABLE_KOREADER) || CROSSPOINT_ENABLE_KOREADER
   KOREADER_STORE.loadFromFile();
+#endif
+#if !defined(CROSSPOINT_ENABLE_OPDS) || CROSSPOINT_ENABLE_OPDS
   OPDS_STORE.loadFromFile();
+#endif
   BOOKORBIT_STORE.loadFromFile();
+#if !defined(CROSSPOINT_ENABLE_OPDS) || CROSSPOINT_ENABLE_OPDS
   OPDS_TOKENS.loadFromFile();
+#endif
   LCP_PASSPHRASES.loadFromFile();
   UITheme::getInstance().reload();
   ButtonNavigator::setMappedInputManager(mappedInputManager);
@@ -1057,6 +1075,7 @@ void loop() {
     lastMemPrint = millis();
   }
 
+#if !defined(CROSSPOINT_ENABLE_SCREENSHOTS) || CROSSPOINT_ENABLE_SCREENSHOTS
   // Handle incoming serial commands,
   // nb: we use logSerial from logging to avoid deprecation warnings
   if (logSerial.available() > 0) {
@@ -1073,6 +1092,7 @@ void loop() {
       }
     }
   }
+#endif
 
   // Check for any user activity (button press or release) or active background work
   static unsigned long lastActivityTime = millis();
@@ -1085,6 +1105,7 @@ void loop() {
     powerManager.setPowerSaving(false);  // Restore normal CPU frequency on user activity
   }
 
+#if !defined(CROSSPOINT_ENABLE_SCREENSHOTS) || CROSSPOINT_ENABLE_SCREENSHOTS
   static bool screenshotButtonsReleased = true;
   static bool screenshotComboActive = false;
   if (gpio.isPressed(HalGPIO::BTN_POWER) && gpio.isPressed(HalGPIO::BTN_DOWN)) {
@@ -1111,6 +1132,7 @@ void loop() {
     screenshotButtonsReleased = true;
     screenshotComboActive = false;
   }
+#endif
 
   if (mappedInputManager.wasPowerReleaseConsumed()) {
     mappedInputManager.resetPowerButtonInput();
@@ -1143,10 +1165,12 @@ void loop() {
                                    gpio.getPowerButtonHeldTime() <= PowerButtonClickInput::MAX_CLICK_HOLD_MS;
 
   if (!awaitingClickWindow && millis() >= allowSleepAt && mappedInputManager.powerSleepRequested()) {
+#if !defined(CROSSPOINT_ENABLE_SCREENSHOTS) || CROSSPOINT_ENABLE_SCREENSHOTS
     // If the screenshot combination is potentially being pressed, don't sleep
     if (gpio.isPressed(HalGPIO::BTN_DOWN)) {
       return;
     }
+#endif
     LOG_DBG("MAIN", "Power button held %lums, sleeping", gpio.getPowerButtonHeldTime());
     enterDeepSleep();
     // This should never be hit as `enterDeepSleep` calls esp_deep_sleep_start

@@ -7,7 +7,9 @@
 
 #include "BookOrbitStore.h"
 #include "CrossPointSettings.h"
+#if !defined(CROSSPOINT_ENABLE_KOREADER) || CROSSPOINT_ENABLE_KOREADER
 #include "KOReaderCredentialStore.h"
+#endif
 #include "MappedInputManager.h"
 #include "ReaderUtils.h"
 #include "components/UITheme.h"
@@ -93,10 +95,16 @@ void EpubReaderMenuActivity::buildMenuItems(std::vector<MenuItem>& items, const 
   items.push_back({MenuAction::ROTATE_SCREEN, StrId::STR_ORIENTATION});
   items.push_back({MenuAction::AUTO_PAGE_TURN, StrId::STR_AUTO_TURN_PAGES_PER_MIN});
   items.push_back({MenuAction::GO_TO_PERCENT, StrId::STR_GO_TO_PERCENT});
+#if !defined(CROSSPOINT_ENABLE_SCREENSHOTS) || CROSSPOINT_ENABLE_SCREENSHOTS
   items.push_back({MenuAction::SCREENSHOT, StrId::STR_SCREENSHOT_BUTTON});
+#endif
   items.push_back({MenuAction::DISPLAY_QR, StrId::STR_DISPLAY_QR});
   items.push_back({MenuAction::GO_HOME, StrId::STR_GO_HOME_BUTTON});
+#if !defined(CROSSPOINT_ENABLE_KOREADER) || CROSSPOINT_ENABLE_KOREADER
   bool canSync = KOREADER_STORE.hasCredentials();
+#else
+  bool canSync = false;
+#endif
   for (size_t event = 0; !canSync && event < static_cast<size_t>(pluginevents::Event::COUNT); ++event) {
     canSync = pluginevents::anySubscriber(static_cast<pluginevents::Event>(event));
   }

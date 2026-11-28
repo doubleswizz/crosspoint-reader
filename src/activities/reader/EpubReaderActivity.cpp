@@ -41,8 +41,10 @@
 #include "EpubReaderFootnoteSelectActivity.h"
 #include "EpubReaderPercentSelectionActivity.h"
 #include "EpubReaderUtils.h"
+#if !defined(CROSSPOINT_ENABLE_KOREADER) || CROSSPOINT_ENABLE_KOREADER
 #include "KOReaderCredentialStore.h"
 #include "KOReaderSyncActivity.h"
+#endif
 #include "MappedInputManager.h"
 #include "ProgressMapper.h"
 #include "QrDisplayActivity.h"
@@ -62,10 +64,14 @@
 #include "components/UITheme.h"
 #include "fontIds.h"
 #include "network/BookOrbitClient.h"
+#if !defined(CROSSPOINT_ENABLE_KOREADER) || CROSSPOINT_ENABLE_KOREADER
 #include "sync/SyncEngine.h"
+#endif
 #include "util/BookmarkUtil.h"
 #include "util/ButtonNavigator.h"
+#if !defined(CROSSPOINT_ENABLE_SCREENSHOTS) || CROSSPOINT_ENABLE_SCREENSHOTS
 #include "util/ScreenshotUtil.h"
+#endif
 
 namespace {
 // The X4 Pro and X4 Classic carry the X4's panel but sit outside isXteinkDevice()
@@ -218,7 +224,9 @@ void moveFinishedBookToReadFolder(const std::string& srcPath, const std::string&
   }
 
   RECENT_BOOKS.updatePath(srcPath, dstPath, oldCachePath, cacheMoved ? newCachePath : oldCachePath);
+#if !defined(CROSSPOINT_ENABLE_KOREADER) || CROSSPOINT_ENABLE_KOREADER
   syncEngine::sleepBookMoved(srcPath, dstPath);
+#endif
   if (APP_STATE.openEpubPath == srcPath) {
     APP_STATE.openEpubPath = dstPath;
     APP_STATE.saveToFile();
@@ -1402,6 +1410,7 @@ void EpubReaderActivity::onReaderMenuConfirm(EpubReaderMenuActivity::MenuAction 
       onGoHome();
       return;
     }
+#if !defined(CROSSPOINT_ENABLE_SCREENSHOTS) || CROSSPOINT_ENABLE_SCREENSHOTS
     case EpubReaderMenuActivity::MenuAction::SCREENSHOT: {
       {
         RenderLock lock;
@@ -1410,6 +1419,7 @@ void EpubReaderActivity::onReaderMenuConfirm(EpubReaderMenuActivity::MenuAction 
       requestUpdate();
       break;
     }
+#endif
     case EpubReaderMenuActivity::MenuAction::SYNC: {
       launchKOReaderSync();
       break;
@@ -1445,7 +1455,11 @@ unsigned long EpubReaderActivity::confirmLongPressThreshold() const {
     case CrossPointSettings::LP_MENU_FOOTNOTES:
       return ReaderUtils::BOOKMARK_HOLD_MS;
     case CrossPointSettings::LP_MENU_KOSYNC:
+#if !defined(CROSSPOINT_ENABLE_KOREADER) || CROSSPOINT_ENABLE_KOREADER
       return KOREADER_STORE.hasCredentials() ? ReaderUtils::GO_HOME_MS : 0;
+#else
+      return BOOKORBIT_STORE.isConfigured() ? ReaderUtils::GO_HOME_MS : 0;
+#endif
     case CrossPointSettings::LP_MENU_READER_MENU:
     case CrossPointSettings::LP_MENU_DISABLED:
     default:
@@ -1456,6 +1470,7 @@ unsigned long EpubReaderActivity::confirmLongPressThreshold() const {
 bool EpubReaderActivity::launchKOReaderSync() {
   flushReaderSession();
 
+#if !defined(CROSSPOINT_ENABLE_KOREADER) || CROSSPOINT_ENABLE_KOREADER
   if (BOOKORBIT_STORE.isEnabled()) {
     const float progressRatio = static_cast<float>(getProgressBasisPoints()) / 10000.0f;
     BookOrbitClient::recordBookProgress(epub->getPath(), progressRatio);
@@ -1519,6 +1534,29 @@ bool EpubReaderActivity::launchKOReaderSync() {
   activityManager.replaceActivity(std::make_unique<KOReaderSyncActivity>(
       renderer, mappedInput, savedEpubPath, localPos, std::move(localKoPos), std::move(localChapterName)));
   return true;
+#else
+  if (!BOOKORBIT_STORE.isConfigured()) {
+    return false;
+  }
+  const float progressRatio = static_cast<float>(getProgressBasisPoints()) / 10000.0f;
+  {
+    RenderLock lock;
+    GUI.drawPopup(renderer, tr(STR_SYNC_PROGRESS));
+  }
+  if (BookOrbitClient::pushProgressBurst(epub->getPath(), progressRatio)) {
+    {
+      RenderLock lock;
+      GUI.drawPopup(renderer, "Synced");
+    }
+    delay(600);
+    requestUpdate();
+    return true;
+  }
+  // Fallback when in-reader heap is tight or Wi-Fi needs selection:
+  BookOrbitClient::recordBookProgress(epub->getPath(), progressRatio);
+  activityManager.goToBookOrbitSync();
+  return true;
+#endif
 }
 
 void EpubReaderActivity::applyInitialOrientation() {
@@ -2100,10 +2138,12 @@ void EpubReaderActivity::renderBook() {
 
   showPendingSyncSaveError();
 
+#if !defined(CROSSPOINT_ENABLE_SCREENSHOTS) || CROSSPOINT_ENABLE_SCREENSHOTS
   if (pendingScreenshot) {
     pendingScreenshot = false;
     ScreenshotUtil::takeScreenshot(renderer);
   }
+#endif
 
   if (showBookmarkMessage) {
     GUI.drawPopup(renderer, bookmarkRemoved ? tr(STR_BOOKMARK_REMOVED) : tr(STR_BOOKMARK_ADDED));
@@ -3531,6 +3571,7 @@ void EpubReaderActivity::restoreSavedPosition() {
 
 void EpubReaderActivity::prepareForSleep() {
   ReaderActivity::prepareForSleep();
+#if !defined(CROSSPOINT_ENABLE_KOREADER) || CROSSPOINT_ENABLE_KOREADER
   if (!epub || !KOREADER_STORE.getSyncOnSleep() || !KOREADER_STORE.hasCredentials()) return;
   // Sync On Sleep runs after this activity is gone, so hand over the position now.
   // ActivityManager already holds the render lock here; taking it again would deadlock.
@@ -3542,6 +3583,7 @@ void EpubReaderActivity::prepareForSleep() {
     position.hasResolvedSpineIndex = true;
   }
   syncEngine::noteSleepBook(epub->getPath(), position);
+#endif
 }
 
 void EpubReaderActivity::loadCachedBookmarks() {

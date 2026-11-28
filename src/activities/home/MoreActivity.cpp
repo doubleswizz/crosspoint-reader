@@ -6,7 +6,9 @@
 #include <algorithm>
 
 #include "CrossPointSettings.h"
+#if !defined(CROSSPOINT_ENABLE_OPDS) || CROSSPOINT_ENABLE_OPDS
 #include "OpdsServerStore.h"
+#endif
 #include "activities/ActivityManager.h"
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
@@ -34,9 +36,11 @@ void MoreActivity::rebuildRows() {
   if (SETTINGS.pluginsEnabled != 0) {
     entries_.push_back({Action::PLUGINS, tr(STR_PLUGINS), &icon_blocks_32});
   }
+#if !defined(CROSSPOINT_ENABLE_OPDS) || CROSSPOINT_ENABLE_OPDS
   if (OPDS_STORE.hasServers()) {
     entries_.push_back({Action::OPDS_BROWSER, tr(STR_OPDS_BROWSER), &icon_book_32});
   }
+#endif
   entries_.push_back({Action::FILE_TRANSFER, tr(STR_FILE_TRANSFER), &icon_wifi_32});
   entries_.push_back({Action::SETTINGS_MENU, tr(STR_SETTINGS_TITLE), &icon_settings_32});
 

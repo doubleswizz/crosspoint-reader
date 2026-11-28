@@ -24,7 +24,9 @@
 #include "CrossPointState.h"
 #include "HapticFeedback.h"
 #include "MappedInputManager.h"
+#if !defined(CROSSPOINT_ENABLE_OPDS) || CROSSPOINT_ENABLE_OPDS
 #include "OpdsServerStore.h"
+#endif
 #include "RecentBooksStore.h"
 #include "WifiCredentialStore.h"
 #include "activities/ActivityManager.h"
@@ -241,7 +243,11 @@ void HomeActivity::loadRecentCovers(int coverHeight) {
 void HomeActivity::onEnter() {
   Activity::onEnter();
 
+#if !defined(CROSSPOINT_ENABLE_OPDS) || CROSSPOINT_ENABLE_OPDS
   hasOpdsServers = OPDS_STORE.hasServers();
+#else
+  hasOpdsServers = false;
+#endif
   hasBookOrbit = BOOKORBIT_STORE.isEnabled();
   // Plugin System is the global opt-in. Once enabled, expose the Plugins entry
   // even when no SD plugins are installed yet so Plugin Hub can be installed
