@@ -37,6 +37,23 @@ class HttpDownloader {
   using Header = std::pair<std::string, std::string>;
 
   /**
+   * RAII scope that keeps one HTTP/TLS client alive across sequential
+   * fetchUrl / postJson / putJson / patchJson calls to the same origin,
+   * avoiding a full wolfSSL handshake per request during multi-book syncs.
+   * Nested sessions share the outermost connection. Not thread-safe.
+   */
+  class Session {
+   public:
+    Session();
+    ~Session();
+    Session(const Session&) = delete;
+    Session& operator=(const Session&) = delete;
+
+   private:
+    bool ownsClient = false;
+  };
+
+  /**
    * HTTP status of the last request, or 0 when it never got a response (DNS,
    * connect, TLS, timeout). fetchUrl() returns only success or failure; this
    * lets a caller tell a dead server from a catalog that wants a password.

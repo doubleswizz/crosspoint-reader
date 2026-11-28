@@ -11,6 +11,7 @@
 #include <esp_heap_caps.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
@@ -757,6 +758,67 @@ void BookOrbitClient::recordReadingSession(const std::string& bookPath, const in
 
 namespace {
 
+constexpr float PROGRESS_TOLERANCE = 0.001f;  // 0.1% precision
+
+// 3-way progress merge using the last synced baseline (`serverProgress`).
+// Returns true when remote progress was adopted into `doc` (setting `remoteProgressPending`).
+// Sets `outDocDirty` whenever `doc` changed and should be saved back to disk.
+bool applyServerProgress(JsonDocument& doc, float serverRatio, bool& outDocDirty) {
+  outDocDirty = false;
+  serverRatio = std::clamp(serverRatio, 0.0f, 1.0f);
+
+  const float currentProg = doc["progress"] | 0.0f;
+  const bool pendingSync = doc["pendingSync"] | false;
+  const bool hasBaseline = doc["serverProgress"].is<float>();
+  const float baseline = hasBaseline ? doc["serverProgress"].as<float>() : currentProg;
+
+  if (std::abs(serverRatio - currentProg) <= PROGRESS_TOLERANCE) {
+    if (!hasBaseline || std::abs(serverRatio - baseline) > PROGRESS_TOLERANCE) {
+      doc["serverProgress"] = serverRatio;
+      outDocDirty = true;
+    }
+    return false;
+  }
+
+  const bool localChanged = pendingSync || (hasBaseline && std::abs(currentProg - baseline) > PROGRESS_TOLERANCE);
+  const bool remoteChanged = !hasBaseline || std::abs(serverRatio - baseline) > PROGRESS_TOLERANCE;
+
+  if (!localChanged && remoteChanged) {
+    // Only remote moved (forward or backward): adopt server progress.
+    doc["progress"] = serverRatio;
+    doc["serverProgress"] = serverRatio;
+    doc["remoteProgressPending"] = true;
+    doc["pendingSync"] = false;
+    outDocDirty = true;
+    return true;
+  }
+
+  if (localChanged && !remoteChanged) {
+    // Only local moved (including intentional backward moves): keep local and ensure it pushes.
+    if (!pendingSync) {
+      doc["pendingSync"] = true;
+      outDocDirty = true;
+    }
+    return false;
+  }
+
+  // Both local and remote moved since last baseline: prefer further progress during background sync.
+  if (serverRatio > currentProg) {
+    doc["progress"] = serverRatio;
+    doc["serverProgress"] = serverRatio;
+    doc["remoteProgressPending"] = true;
+    doc["pendingSync"] = false;
+    outDocDirty = true;
+    return true;
+  }
+
+  if (!pendingSync) {
+    doc["pendingSync"] = true;
+    outDocDirty = true;
+  }
+  return false;
+}
+
 // Flushes pending progress, reading sessions, and finished status stored in one .meta.json sidecar.
 // Returns true if any network write succeeded.
 bool flushMetaFile(const std::string& metaPath, bool* outUpdatedFile = nullptr) {
@@ -779,6 +841,7 @@ bool flushMetaFile(const std::string& metaPath, bool* outUpdatedFile = nullptr) 
     LOG_INF("BKO", "Syncing pending progress %.2f for file %s", progress, fileId.c_str());
     if (BookOrbitClient::syncReadingProgress(fileId, progress)) {
       doc["pendingSync"] = false;
+      doc["serverProgress"] = progress;
       dirty = true;
       anyPushed = true;
     }
@@ -859,6 +922,7 @@ void BookOrbitClient::recordBookProgress(const std::string& bookPath, float prog
 
   bool synced = false;
   if ((forcePush || BOOKORBIT_STORE.getSyncOnClose()) && WiFi.status() == WL_CONNECTED) {
+    HttpDownloader::Session httpSession;
     synced = syncReadingProgress(fileId, progressRatio);
     if ((doc["pendingFinished"] | false) && !bookId.empty() && syncBookReadStatus(bookId, "finished")) {
       doc["pendingFinished"] = false;
@@ -867,6 +931,9 @@ void BookOrbitClient::recordBookProgress(const std::string& bookPath, float prog
   }
 
   doc["pendingSync"] = !synced;
+  if (synced) {
+    doc["serverProgress"] = progressRatio;
+  }
 
   HalFile metaFile;
   if (Storage.openFileForWrite("BKO", metaPath.c_str(), metaFile)) {
@@ -884,6 +951,7 @@ void BookOrbitClient::syncPendingProgress() {
     return;
   }
 
+  HttpDownloader::Session httpSession;
   std::vector<std::string> metaFiles;
   collectMetaFiles(getDownloadDir(), metaFiles);
   for (const auto& metaPath : metaFiles) {
@@ -1016,25 +1084,16 @@ void BookOrbitClient::updateLocalSidecarProgress(const std::string& bookPath, fl
   JsonDocument doc;
   if (deserializeJson(doc, fileContent)) return;
 
-  const float currentProg = doc["progress"] | 0.0f;
-  const bool pendingSync = doc["pendingSync"] | false;
-
-  // Don't overwrite local unpushed progress if local is ahead of server
-  if (pendingSync && currentProg > serverRatio) {
-    return;
-  }
-
-  if (std::abs(serverRatio - currentProg) > 0.005f) {
-    doc["progress"] = serverRatio;
-    doc["serverProgress"] = serverRatio;
-    doc["remoteProgressPending"] = true;
-    doc["pendingSync"] = false;
-
+  bool docDirty = false;
+  const bool adopted = applyServerProgress(doc, serverRatio, docDirty);
+  if (docDirty) {
     HalFile metaFile;
     if (Storage.openFileForWrite("BKO", metaPath.c_str(), metaFile)) {
       serializeJson(doc, metaFile);
       metaFile.close();
-      LOG_INF("BKO", "Updated sidecar progress for %s to %.2f (pending reader jump)", bookPath.c_str(), serverRatio);
+      if (adopted) {
+        LOG_INF("BKO", "Updated sidecar progress for %s to %.3f (pending reader jump)", bookPath.c_str(), serverRatio);
+      }
     }
   }
 }
@@ -1052,7 +1111,7 @@ bool BookOrbitClient::checkAndConsumeRemoteProgress(const std::string& bookPath,
   const bool remotePending = doc["remoteProgressPending"] | false;
   const float prog = doc["progress"] | 0.0f;
 
-  if (remotePending && prog > 0.0f) {
+  if (remotePending && prog >= 0.0f) {
     outProgress = prog;
     doc["remoteProgressPending"] = false;
     HalFile metaFile;
@@ -1109,25 +1168,18 @@ static bool pullOneBook(const std::string& metaPath, const std::string& token) {
   const float serverPct = item["percentage"].as<float>();
   const float serverRatio = serverPct / 100.0f;
   const float currentProg = doc["progress"] | 0.0f;
-  const bool pendingSync = doc["pendingSync"] | false;
 
-  // If local has unpushed progress ahead of server, don't clobber it
-  if (pendingSync && currentProg > serverRatio) {
-    return false;
-  }
-
-  if (std::abs(serverRatio - currentProg) > 0.005f) {
-    LOG_INF("BKO", "Pulled newer server progress for %s: %.2f -> %.2f", fileId.c_str(), currentProg, serverRatio);
-    doc["progress"] = serverRatio;
-    doc["serverProgress"] = serverRatio;
-    doc["remoteProgressPending"] = true;
-    doc["pendingSync"] = false;
-
+  bool docDirty = false;
+  const bool adopted = applyServerProgress(doc, serverRatio, docDirty);
+  if (docDirty) {
     HalFile metaFile;
     if (Storage.openFileForWrite("BKO", metaPath.c_str(), metaFile)) {
       serializeJson(doc, metaFile);
       metaFile.close();
-      return true;
+      if (adopted) {
+        LOG_INF("BKO", "Pulled server progress for %s: %.3f -> %.3f", fileId.c_str(), currentProg, serverRatio);
+        return true;
+      }
     }
   }
   return false;
@@ -1139,6 +1191,7 @@ bool BookOrbitClient::pullRemoteProgress(int* outUpdatedCount) {
     return false;
   }
 
+  HttpDownloader::Session httpSession;
   std::string token, errMsg;
   if (!ensureAuthenticated(token, errMsg)) {
     return false;
@@ -1167,6 +1220,7 @@ bool BookOrbitClient::syncAllProgress(int* outPushedCount, int* outPulledCount) 
     return false;
   }
 
+  HttpDownloader::Session httpSession;
   // 1. Scan and push any dirty local progress, reading sessions, and finished states
   int pushed = 0;
   std::vector<std::string> metaFiles;
@@ -1281,6 +1335,7 @@ bool BookOrbitClient::connectWifiBriefly(const unsigned long timeoutMs) {
   }
   const bool ok = WiFi.status() == WL_CONNECTED && WiFi.localIP() != IPAddress(0, 0, 0, 0);
   if (ok) {
+    WiFi.setSleep(false);
     trustedtime::startSync();
   }
   return ok;
@@ -1311,6 +1366,7 @@ bool BookOrbitClient::pushProgressBurst(const std::string& bookPath, const float
   const bool radioWasUp = (WiFi.status() == WL_CONNECTED);
   const bool connected = connectWifiBriefly(8000);
   if (connected) {
+    HttpDownloader::Session httpSession;
     recordBookProgress(bookPath, progressRatio, /*forcePush=*/true);
     syncPendingProgress();  // Also flush any other books with unpushed offline progress
   }

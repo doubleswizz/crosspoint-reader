@@ -529,15 +529,13 @@ static void syncBookOnSleep(const bool allowNetwork) {
 }
 
 // Pre-sleep BookOrbit push. prepareForSleep() (run by deliverSleepPluginEvents) has just written the final
-// reading position and flagged it pendingSync; join Wi-Fi briefly, push every pending book, and let the
-// caller's WiFi teardown shut the radio. Bounded join, skipped on low battery, never blocks sleep for long.
+// reading position and flagged it pendingSync; join Wi-Fi via the shared sleep helper (multi-SSID scan,
+// battery guard, modem sleep disabled), push every pending book, and let the caller's Wi-Fi teardown shut the radio.
 static void bookOrbitSleepSync(const bool allowNetwork) {
   if (!allowNetwork || !APP_STATE.lastSleepFromReader) return;
   if (!BOOKORBIT_STORE.isConfigured() || !BOOKORBIT_STORE.getSyncOnClose()) return;
-  if (powerManager.getBatteryPercentage() < 20) return;
   if (!BookOrbitClient::hasPendingSync()) return;
-  GUI.drawPopup(renderer, tr(STR_LOADING_POPUP));
-  if (BookOrbitClient::connectWifiBriefly(8000)) {
+  if (joinWifiForSleep(true)) {
     BookOrbitClient::syncPendingProgress();
   } else {
     LOG_DBG("MAIN", "BookOrbit sleep sync: no Wi-Fi; progress stays pending");

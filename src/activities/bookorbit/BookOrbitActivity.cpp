@@ -1060,6 +1060,7 @@ void BookOrbitActivity::handleBookSelected(size_t index) {
           metaDoc["bookorbit"]["fileId"] = b.fileId;
           metaDoc["bookorbit"]["serverUrl"] = BOOKORBIT_STORE.getServerUrl();
           metaDoc["progress"] = b.progress;
+          metaDoc["serverProgress"] = b.progress;
           metaDoc["pendingSync"] = false;
 
           HalFile metaFile;

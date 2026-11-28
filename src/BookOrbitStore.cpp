@@ -3,6 +3,50 @@
 #include <Logging.h>
 #include <ObfuscationUtils.h>
 
+#include <cctype>
+
+namespace {
+
+bool endsWithIgnoreCase(const std::string& s, const char* suffix) {
+  const size_t suffixLen = std::char_traits<char>::length(suffix);
+  if (s.size() < suffixLen) return false;
+  const size_t offset = s.size() - suffixLen;
+  for (size_t i = 0; i < suffixLen; ++i) {
+    if (std::tolower(static_cast<unsigned char>(s[offset + i])) !=
+        std::tolower(static_cast<unsigned char>(suffix[i]))) {
+      return false;
+    }
+  }
+  return true;
+}
+
+std::string normalizeServerUrl(const std::string& raw) {
+  size_t start = 0;
+  size_t end = raw.size();
+  while (start < end && std::isspace(static_cast<unsigned char>(raw[start]))) ++start;
+  while (end > start && std::isspace(static_cast<unsigned char>(raw[end - 1]))) --end;
+  if (start >= end) return {};
+
+  std::string url = raw.substr(start, end - start);
+  if (url.find("://") == std::string::npos) {
+    url.insert(0, "https://");
+  }
+  while (!url.empty() && url.back() == '/') {
+    url.pop_back();
+  }
+  if (endsWithIgnoreCase(url, "/api/v1/koreader")) {
+    url.erase(url.size() - 16);
+  } else if (endsWithIgnoreCase(url, "/api/v1")) {
+    url.erase(url.size() - 7);
+  }
+  while (!url.empty() && url.back() == '/') {
+    url.pop_back();
+  }
+  return url;
+}
+
+}  // namespace
+
 void BookOrbitStore::toJson(JsonDocument& doc) const {
   doc["enabled"] = config.enabled;
   doc["serverUrl"] = config.serverUrl;
@@ -15,7 +59,11 @@ void BookOrbitStore::toJson(JsonDocument& doc) const {
 
 bool BookOrbitStore::fromJson(JsonVariantConst doc) {
   config.enabled = doc["enabled"] | false;
-  config.serverUrl = doc["serverUrl"] | "";
+  const std::string rawUrl = doc["serverUrl"] | "";
+  config.serverUrl = normalizeServerUrl(rawUrl);
+  if (config.serverUrl != rawUrl) {
+    requestResave();
+  }
   config.username = doc["username"] | "";
   config.syncOnOpen = doc["syncOnOpen"] | true;
   config.syncOnClose = doc["syncOnClose"] | true;
@@ -36,6 +84,7 @@ bool BookOrbitStore::fromJson(JsonVariantConst doc) {
 
 void BookOrbitStore::setConfig(const BookOrbitConfig& newConfig) {
   config = newConfig;
+  config.serverUrl = normalizeServerUrl(config.serverUrl);
   requestResave();
 }
 
@@ -45,7 +94,7 @@ void BookOrbitStore::setEnabled(bool enabled) {
 }
 
 void BookOrbitStore::setServerUrl(const std::string& url) {
-  config.serverUrl = url;
+  config.serverUrl = normalizeServerUrl(url);
   requestResave();
 }
 

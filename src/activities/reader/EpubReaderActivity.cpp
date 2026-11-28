@@ -335,9 +335,9 @@ bool EpubReaderActivity::loadBook() {
   if (BOOKORBIT_STORE.isEnabled()) {
     float remoteProgress = 0.0f;
     if (BookOrbitClient::checkAndConsumeRemoteProgress(epub->getPath(), remoteProgress)) {
-      if (remoteProgress > 0.0f && remoteProgress <= 1.0f) {
+      if (remoteProgress >= 0.0f && remoteProgress <= 1.0f) {
         LOG_INF("ERS", "Restoring BookOrbit synced progress: %.2f%%", remoteProgress * 100.0f);
-        jumpToPercent(static_cast<int>(remoteProgress * 100.0f + 0.5f));
+        jumpToProgress(remoteProgress);
         jumpedToRemote = true;
       }
     } else if (currentSpineIndex == 0) {
@@ -345,7 +345,7 @@ bool EpubReaderActivity::loadBook() {
       if (BookOrbitClient::getBookMetadata(epub->getPath(), fileId, bookId, &remoteProgress)) {
         if (remoteProgress > 0.0f && remoteProgress <= 1.0f) {
           LOG_INF("ERS", "Restoring BookOrbit initial progress: %.2f%%", remoteProgress * 100.0f);
-          jumpToPercent(static_cast<int>(remoteProgress * 100.0f + 0.5f));
+          jumpToProgress(remoteProgress);
           jumpedToRemote = true;
         }
       }
@@ -1171,15 +1171,18 @@ void EpubReaderActivity::loop() {
 }
 
 void EpubReaderActivity::jumpToPercent(int percent) {
+  jumpToProgress(static_cast<float>(clampPercent(percent)) / 100.0f);
+}
+
+void EpubReaderActivity::jumpToProgress(float ratio) {
   if (!epub) return;
   const size_t bookSize = epub->getBookSize();
   if (bookSize == 0) return;
 
-  percent = clampPercent(percent);
+  ratio = std::clamp(ratio, 0.0f, 1.0f);
 
-  size_t targetSize =
-      (bookSize / 100) * static_cast<size_t>(percent) + (bookSize % 100) * static_cast<size_t>(percent) / 100;
-  if (percent >= 100) targetSize = bookSize - 1;
+  size_t targetSize = static_cast<size_t>(static_cast<double>(bookSize) * static_cast<double>(ratio));
+  if (targetSize >= bookSize) targetSize = bookSize - 1;
 
   const int spineCount = epub->getSpineItemsCount();
   if (spineCount == 0) return;

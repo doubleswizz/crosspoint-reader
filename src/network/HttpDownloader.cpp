@@ -6,6 +6,8 @@
 
 #include <algorithm>
 #include <functional>
+#include <new>
+#include <optional>
 #include <string>
 
 #include "WifiPowerSaveGuard.h"
@@ -27,11 +29,15 @@ constexpr size_t MAX_RESPONSE_BYTES = 4096;
 void applyCommonClientSetup(freeink::SecureHttpClient& http) {
   http.setTimeout(HTTP_TIMEOUT_MS);
   http.setInsecure();
+  http.clearBasicAuth();
   // setUserAgent replaces SecureHttpClient's built-in UA; addHeader would
   // append a second User-Agent header, which strict servers reject (aiohttp
   // answers 400 "Duplicate 'User-Agent' header found").
   http.setUserAgent("CrossPoint-ESP32-" CROSSPOINT_VERSION);
 }
+
+// Active keep-alive session client (owned by outermost HttpDownloader::Session).
+freeink::SecureHttpClient* g_sessionClient = nullptr;
 
 // Written after every request, and read by the UI right after a failure.
 int g_lastStatus = 0;
@@ -90,6 +96,20 @@ HttpDownloader::DownloadError runGetSecure(const std::string& url, const std::st
 
 }  // namespace
 
+HttpDownloader::Session::Session() {
+  if (!g_sessionClient) {
+    g_sessionClient = new (std::nothrow) freeink::SecureHttpClient();
+    ownsClient = (g_sessionClient != nullptr);
+  }
+}
+
+HttpDownloader::Session::~Session() {
+  if (ownsClient) {
+    delete g_sessionClient;
+    g_sessionClient = nullptr;
+  }
+}
+
 int HttpDownloader::lastStatus() { return g_lastStatus; }
 
 bool HttpDownloader::lastAnswerRedirected() { return g_lastRedirected; }
@@ -113,8 +133,9 @@ bool HttpDownloader::fetchUrl(const std::string& url, const DataCallback& onData
   int status = 0;
   bool sinkStopped = false;
   if (options.wwwAuthenticateOut) options.wwwAuthenticateOut->clear();
+  std::optional<freeink::SecureHttpClient> localHttp;
+  freeink::SecureHttpClient& http = g_sessionClient ? *g_sessionClient : localHttp.emplace();
   for (int hop = 0; hop <= MAX_REDIRECTS; ++hop) {
-    freeink::SecureHttpClient http;
     if (!http.begin(current)) {
       LOG_ERR("HTTP", "bad URL: %s", current.c_str());
       status = 0;
@@ -189,7 +210,8 @@ bool sendJsonRequest(const char* method, const std::string& url, const std::stri
                      const std::string& bearer, int* statusOut, const size_t maxResponseBytes) {
   WifiPowerSaveGuard psGuard;
   outResponse.clear();
-  freeink::SecureHttpClient http;
+  std::optional<freeink::SecureHttpClient> localHttp;
+  freeink::SecureHttpClient& http = g_sessionClient ? *g_sessionClient : localHttp.emplace();
   if (!http.begin(url)) {
     LOG_ERR("HTTP", "bad URL: %s", url.c_str());
     if (statusOut) *statusOut = 0;
