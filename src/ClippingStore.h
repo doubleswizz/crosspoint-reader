@@ -10,6 +10,10 @@
 #include <sdkconfig.h>
 #endif
 
+#if defined(CROSSPOINT_ENABLE_CLIPPINGS) && !CROSSPOINT_ENABLE_CLIPPINGS
+#include <HalStorage.h>
+#endif
+
 inline constexpr size_t CLIPPING_CHAPTER_TITLE_MAX = 48;
 // Clipping text lives on the SD card rather than in every in-memory clipping
 // record. Match the reader's bounded selection-text budget so previews retain
@@ -42,6 +46,37 @@ struct Clipping {
   char chapterTitle[CLIPPING_CHAPTER_TITLE_MAX] = {};
 };
 
+#if defined(CROSSPOINT_ENABLE_CLIPPINGS) && !CROSSPOINT_ENABLE_CLIPPINGS
+class ClippingStore {
+ public:
+  enum class AddResult : uint8_t {
+    Added,
+    LimitReached,
+    SaveFailed,
+  };
+
+  static ClippingStore& getInstance() {
+    static ClippingStore stub;
+    return stub;
+  }
+
+  bool loadForBook(const std::string&, const std::string&, const std::string&, const std::string&) { return true; }
+  void unload() {}
+  AddResult addClipping(uint16_t, uint16_t, uint16_t, uint16_t, uint16_t, uint16_t, uint16_t, const char*, uint16_t,
+                        const std::string&, uint32_t, uint32_t = UINT32_MAX, uint32_t = UINT32_MAX) {
+    return AddResult::SaveFailed;
+  }
+  bool removeClippingAt(size_t) { return false; }
+  bool saveToFile() { return true; }
+  bool hasClippings() const { return false; }
+  size_t clippingCount() const { return 0; }
+  const Clipping* clippingAt(size_t) const { return nullptr; }
+  static bool deleteForFilePath(const std::string&, const std::string&) { return true; }
+  static bool moveBook(const std::string& from, const std::string& to) {
+    return Storage.rename(from.c_str(), to.c_str());
+  }
+};
+#else
 class ClippingStore {
  public:
   enum class AddResult : uint8_t {
@@ -102,6 +137,7 @@ class ClippingStore {
   bool readFromFile();
   bool writeToFile(const std::string* replacementText = nullptr, size_t replacementIndex = SIZE_MAX);
 };
+#endif
 
 inline bool clippingStoredRangeMatchesLayout(const Clipping& clipping, const uint16_t currentPageCount,
                                              const uint32_t currentLayoutSignature) {

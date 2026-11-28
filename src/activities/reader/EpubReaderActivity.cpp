@@ -37,7 +37,9 @@
 #include "DictionaryWordSelectActivity.h"
 #include "EpubReaderBookmarksActivity.h"
 #include "EpubReaderChapterSelectionActivity.h"
+#if !defined(CROSSPOINT_ENABLE_CLIPPINGS) || CROSSPOINT_ENABLE_CLIPPINGS
 #include "EpubReaderClippingListActivity.h"
+#endif
 #include "EpubReaderFootnoteSelectActivity.h"
 #include "EpubReaderPercentSelectionActivity.h"
 #include "EpubReaderUtils.h"
@@ -60,7 +62,9 @@
 #include "activities/network/WifiSelectionActivity.h"
 #include "activities/settings/TextSettingsActivity.h"
 #include "clippings/ClippingText.h"
+#if !defined(CROSSPOINT_ENABLE_CLIPPINGS) || CROSSPOINT_ENABLE_CLIPPINGS
 #include "clippings/ClippingsManager.h"
+#endif
 #include "components/UITheme.h"
 #include "fontIds.h"
 #include "network/BookOrbitClient.h"
@@ -725,6 +729,7 @@ void EpubReaderActivity::startClipSelection(const int initialX, const int initia
       });
       return;
     }
+#if !defined(CROSSPOINT_ENABLE_CLIPPINGS) || CROSSPOINT_ENABLE_CLIPPINGS
     const uint16_t paragraphIndex =
         section ? section->getParagraphIndexForPage(startPage).value_or(UINT16_MAX) : UINT16_MAX;
     const auto addResult = CLIPPINGS.addClipping(
@@ -740,6 +745,10 @@ void EpubReaderActivity::startClipSelection(const int initialX, const int initia
                                                                           : StrId::STR_CLIPPING_FAILED;
     showClippingMessage = true;
     clippingMessageTime = millis();
+#else
+    (void)pageCount;
+    (void)layoutSignature;
+#endif
     requestUpdate();
   });
 }
@@ -781,6 +790,7 @@ void EpubReaderActivity::openFootnoteSelect(const bool reopenMenuOnCancel) {
 }
 
 void EpubReaderActivity::openClippings() {
+#if !defined(CROSSPOINT_ENABLE_CLIPPINGS) || CROSSPOINT_ENABLE_CLIPPINGS
   if (!CLIPPINGS.hasClippings()) {
     requestUpdate();
     return;
@@ -799,6 +809,9 @@ void EpubReaderActivity::openClippings() {
     }
     requestUpdate();
   });
+#else
+  requestUpdate();
+#endif
 }
 
 void EpubReaderActivity::loop() {
@@ -918,7 +931,13 @@ void EpubReaderActivity::loop() {
   if (!atEndOfBook && SETTINGS.touchReaderControls && mappedInput.wasScreenLongPress(selectionX, selectionY)) {
     automaticPageTurnActive = false;
     pendingManualTurn = 0;
+#if !defined(CROSSPOINT_ENABLE_CLIPPINGS) || CROSSPOINT_ENABLE_CLIPPINGS
     startClipSelection(selectionX, selectionY);
+#else
+    if (SETTINGS.dictionaryName[0] != '\0') {
+      startClipSelection(selectionX, selectionY, ClipSelectionActivity::Mode::Lookup);
+    }
+#endif
     return;
   }
 
@@ -1001,9 +1020,11 @@ void EpubReaderActivity::loop() {
       case CrossPointSettings::LP_MENU_DICTIONARY:
         openDictionaryWordSelect();
         return;
+#if !defined(CROSSPOINT_ENABLE_CLIPPINGS) || CROSSPOINT_ENABLE_CLIPPINGS
       case CrossPointSettings::LP_MENU_CREATE_CLIPPING:
         startClipSelection();
         return;
+#endif
       case CrossPointSettings::LP_MENU_FOOTNOTES:
         if (footnoteDepth > 0) {
           restoreSavedPosition();
@@ -1034,9 +1055,11 @@ void EpubReaderActivity::loop() {
       case HomeButtonAction::Dictionary:
         if (!showDictionaryMessage) openDictionaryWordSelect();
         return;
+#if !defined(CROSSPOINT_ENABLE_CLIPPINGS) || CROSSPOINT_ENABLE_CLIPPINGS
       case HomeButtonAction::CreateClipping:
         startClipSelection();
         return;
+#endif
       case HomeButtonAction::ReaderMenu:
         if (usesToolbarMenu() && section)
           openOverlay(Overlay::Toolbar);
@@ -1087,11 +1110,13 @@ void EpubReaderActivity::loop() {
     return;
   }
 
+#if !defined(CROSSPOINT_ENABLE_CLIPPINGS) || CROSSPOINT_ENABLE_CLIPPINGS
   if (SETTINGS.shortPwrBtn == CrossPointSettings::SHORT_PWRBTN::CREATE_CLIPPING && mappedInput.wasPowerSingleClick() &&
       !mappedInput.wasReleased(MappedInputManager::Button::Down)) {
     startClipSelection();
     return;
   }
+#endif
 
   if ((!endOfBookMenuOpen && mappedInput.homeButtonAction() == HomeButtonAction::Footnotes) ||
       (SETTINGS.shortPwrBtn == CrossPointSettings::SHORT_PWRBTN::FOOTNOTES && mappedInput.wasPowerSingleClick() &&
@@ -1430,6 +1455,7 @@ void EpubReaderActivity::onReaderMenuConfirm(EpubReaderMenuActivity::MenuAction 
           progressChangeResultHandler);
       break;
     }
+#if !defined(CROSSPOINT_ENABLE_CLIPPINGS) || CROSSPOINT_ENABLE_CLIPPINGS
     case EpubReaderMenuActivity::MenuAction::SAVE_CLIPPING: {
       startClipSelection();
       break;
@@ -1438,6 +1464,7 @@ void EpubReaderActivity::onReaderMenuConfirm(EpubReaderMenuActivity::MenuAction 
       openClippings();
       break;
     }
+#endif
     case EpubReaderMenuActivity::MenuAction::TOGGLE_BOOKMARK: {
       addBookmark();
       break;
@@ -1756,7 +1783,9 @@ bool EpubReaderActivity::remoteShortcut(const bool readerMenu) {
   if (!section) return false;
   automaticPageTurnActive = false;
   if (!readerMenu) {
+#if !defined(CROSSPOINT_ENABLE_CLIPPINGS) || CROSSPOINT_ENABLE_CLIPPINGS
     startClipSelection();
+#endif
   } else if (usesToolbarMenu()) {
     openOverlay(Overlay::Toolbar);
   } else {

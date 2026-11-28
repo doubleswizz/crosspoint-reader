@@ -21,13 +21,17 @@
 #include "ClearCacheActivity.h"
 #include "ClockSettingsActivity.h"
 #include "CrossPointSettings.h"
+#if !defined(CROSSPOINT_ENABLE_FONT_DOWNLOAD) || CROSSPOINT_ENABLE_FONT_DOWNLOAD
 #include "FontDownloadActivity.h"
+#endif
 #include "HomeButtonSettingsActivity.h"
 #if !defined(CROSSPOINT_ENABLE_KOREADER) || CROSSPOINT_ENABLE_KOREADER
 #include "KOReaderSettingsActivity.h"
 #endif
 #include "KeyboardLayoutsActivity.h"
+#if !defined(CROSSPOINT_ENGLISH_ONLY) || !CROSSPOINT_ENGLISH_ONLY
 #include "LanguageSelectActivity.h"
+#endif
 #include "MappedInputManager.h"
 #if !defined(CROSSPOINT_ENABLE_OPDS) || CROSSPOINT_ENABLE_OPDS
 #include "OpdsServerListActivity.h"
@@ -140,11 +144,15 @@ void SettingsActivity::rebuildSettings() {
     if (target == section) settings.push_back(SettingInfo::Action(name, action));
   };
 
+#if !defined(CROSSPOINT_ENGLISH_ONLY) || !CROSSPOINT_ENGLISH_ONLY
   // Language leads so a user stuck in an unfamiliar language finds it first.
   addAction(SettingsSection::General, StrId::STR_LANGUAGE, SettingAction::Language);
+#endif
   addAction(SettingsSection::General, StrId::STR_KEYBOARD_LAYOUTS, SettingAction::KeyboardLayouts);
   addAction(SettingsSection::Reader, StrId::STR_TEXT_SETTINGS, SettingAction::TextSettings);
+#if !defined(CROSSPOINT_ENABLE_FONT_DOWNLOAD) || CROSSPOINT_ENABLE_FONT_DOWNLOAD
   addAction(SettingsSection::Reader, StrId::STR_MANAGE_FONTS, SettingAction::DownloadFonts);
+#endif
   if (section == SettingsSection::Controls) {
     if (controlsGroup == ControlsGroup::Root) {
       if (BoardConfig::hasHomeKey()) {
@@ -488,6 +496,7 @@ void SettingsActivity::toggleSelectedSetting() {
       case SettingAction::SdFirmwareUpdate:
         startActivityForResult(std::make_unique<SdFirmwareUpdateActivity>(renderer, mappedInput), resultHandler);
         break;
+#if !defined(CROSSPOINT_ENABLE_FONT_DOWNLOAD) || CROSSPOINT_ENABLE_FONT_DOWNLOAD
       case SettingAction::DownloadFonts:
         startActivityForResult(std::make_unique<FontDownloadActivity>(renderer, mappedInput),
                                [this](const ActivityResult&) {
@@ -495,6 +504,7 @@ void SettingsActivity::toggleSelectedSetting() {
                                  rebuildSettings();
                                });
         break;
+#endif
       case SettingAction::TextSettings:
         startActivityForResult(std::make_unique<TextSettingsActivity>(renderer, mappedInput, &sdFontSystem.registry(),
                                                                       TextSettingsActivity::Tab::Family),
@@ -503,6 +513,7 @@ void SettingsActivity::toggleSelectedSetting() {
                                  rebuildSettings();
                                });
         break;
+#if !defined(CROSSPOINT_ENGLISH_ONLY) || !CROSSPOINT_ENGLISH_ONLY
       case SettingAction::Language:
         // Row labels are translated once in rebuildRowItems() and don't
         // re-run on Pop (see ActivityManager::loop()), so a language switch
@@ -513,6 +524,7 @@ void SettingsActivity::toggleSelectedSetting() {
                                  rebuildSettings();
                                });
         break;
+#endif
       case SettingAction::UiFont: {
         const auto& families = sdFontSystem.registry().getFamilies();
         std::vector<std::string> options;
