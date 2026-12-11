@@ -11,7 +11,6 @@
 #include <KOReaderDocumentId.h>
 #include <Logging.h>
 #include <Memory.h>
-#include <TrustedTime.h>
 
 #include <algorithm>
 #include <cctype>
@@ -32,6 +31,19 @@
 #include "network/BookOrbitClient.h"
 #if !defined(CROSSPOINT_ENABLE_KOREADER) || CROSSPOINT_ENABLE_KOREADER
 #include "sync/ReadingSessionLog.h"
+#else
+#include <HalClock.h>
+#include <TrustedTime.h>
+namespace readingSessionLog {
+inline int64_t clockNow(bool* fromChip) {
+  constexpr int64_t MIN_CHIP_EPOCH = 1735689600;
+  constexpr int64_t MAX_CHIP_EPOCH = 4102444800;
+  time_t chip = 0;
+  const bool useChip = halClock.utcNow(chip) && chip >= MIN_CHIP_EPOCH && chip < MAX_CHIP_EPOCH;
+  if (fromChip) *fromChip = useChip;
+  return useChip ? static_cast<int64_t>(chip) : trustedtime::trustedNow();
+}
+}  // namespace readingSessionLog
 #endif
 #include "util/PluginEvents.h"
 
@@ -261,8 +273,9 @@ void ReaderActivity::flushReaderSession() {
   const std::string document = (subscribed || binaryMatch) ? KOReaderDocumentId::calculate(bookPath) : std::string();
 #if !defined(CROSSPOINT_ENABLE_KOREADER) || CROSSPOINT_ENABLE_KOREADER
   readingSessionLog::append(binaryMatch ? document : KOReaderDocumentId::calculateFromFilename(bookPath), bookPath,
-                            getBookTitle(), readerSession.startTime(), readerSession.durationSeconds(),
-                            readerSession.startProgressBp(), readerSession.endProgressBp());
+                            getBookTitle(), readerSession.startTime(), readerSession.startFromChip(),
+                            readerSession.durationSeconds(), readerSession.startProgressBp(),
+                            readerSession.endProgressBp());
 #endif
 
   const bool validDocument =
@@ -390,12 +403,16 @@ void ReaderActivity::render(RenderLock&&) {
     renderer.displayBuffer();
     onEndOfBookRendered();
     markPageRendered();
-    readerSession.onRenderComplete(millis(), trustedtime::trustedNow(), getProgressBasisPoints());
+    bool fromChip = false;
+    const int64_t epoch = readingSessionLog::clockNow(&fromChip);
+    readerSession.onRenderComplete(millis(), epoch, fromChip, getProgressBasisPoints());
     return;
   }
 
   renderBook();
-  readerSession.onRenderComplete(millis(), trustedtime::trustedNow(), getProgressBasisPoints());
+  bool fromChip = false;
+  const int64_t epoch = readingSessionLog::clockNow(&fromChip);
+  readerSession.onRenderComplete(millis(), epoch, fromChip, getProgressBasisPoints());
 }
 
 bool ReaderActivity::handleForcedRefresh() {
