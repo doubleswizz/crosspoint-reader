@@ -49,9 +49,9 @@ OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {
   const bool isX4Pro = board_tag::boardNameLen() == 5 && memcmp(board_tag::boardName(), "x4pro", 5) == 0;
   const bool isEegoA4 = board_tag::boardNameLen() == 7 && memcmp(board_tag::boardName(), "eego_a4", 7) == 0;
   if (isX4Pro) {
-    releaseParser.setFallbackFirmwareAssetName("x4pro-bobbi-firmware.bin");
+    releaseParser.setFallbackFirmwareAssetName("x4pro-firmware.bin");
   } else if (isEegoA4) {
-    releaseParser.setFallbackFirmwareAssetName("eego_a4-bobbi-firmware.bin");
+    releaseParser.setFallbackFirmwareAssetName("eego_a4-firmware.bin");
   }
   char assetSuffix[20] = "-x3-x4";
   if (!isX4) {
