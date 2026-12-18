@@ -17,6 +17,7 @@
 
 #include "FirmwareBoardTag.h"
 #include "FirmwareFlasher.h"
+#include "OtaVersion.h"
 
 #ifndef OTA_RELEASE_URL
 #define OTA_RELEASE_URL "https://api.github.com/repos/crosspoint-reader/crosspoint-reader/releases/latest"
@@ -107,56 +108,14 @@ OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {
 }
 
 bool OtaUpdater::isUpdateNewer() const {
-  if (!updateAvailable || latestVersion.empty() || latestVersion == CROSSPOINT_VERSION) {
+  if (!updateAvailable || latestVersion.empty()) {
     return false;
   }
-
-  int currentMajor = 0, currentMinor = 0, currentPatch = 0;
-  int latestMajor = 0, latestMinor = 0, latestPatch = 0;
-
-  const auto currentVersion = CROSSPOINT_VERSION;
-  const char* latestVerStr = latestVersion.c_str();
-  if (latestVerStr[0] == 'v' || latestVerStr[0] == 'V') {
-    latestVerStr++;
-  }
-  const char* currentVerStr = currentVersion;
-  if (currentVerStr[0] == 'v' || currentVerStr[0] == 'V') {
-    currentVerStr++;
-  }
-
-  // semantic version check (only match on 3 segments)
-  if (sscanf(latestVerStr, "%d.%d.%d", &latestMajor, &latestMinor, &latestPatch) < 1 ||
-      sscanf(currentVerStr, "%d.%d.%d", &currentMajor, &currentMinor, &currentPatch) < 1) {
-    return false;
-  }
-
-  /*
-   * Compare major versions.
-   * If they differ, return true if latest major version greater than current major version
-   * otherwise return false.
-   */
-  if (latestMajor != currentMajor) return latestMajor > currentMajor;
-
-  /*
-   * Compare minor versions.
-   * If they differ, return true if latest minor version greater than current minor version
-   * otherwise return false.
-   */
-  if (latestMinor != currentMinor) return latestMinor > currentMinor;
-
-  /*
-   * Check patch versions.
-   */
-  if (latestPatch != currentPatch) return latestPatch > currentPatch;
-
-  // If we reach here, it means all segments are equal.
-  // One final check, if we're on an RC build (contains "-rc"), we should consider the latest version as newer even if
-  // the segments are equal, since RC builds are pre-release versions.
-  if (strstr(currentVersion, "-rc") != nullptr) {
-    return true;
-  }
-
-  return false;
+  const char* candidate = latestVersion.c_str();
+  if (candidate[0] == 'v' || candidate[0] == 'V') candidate++;
+  const char* current = CROSSPOINT_VERSION;
+  if (current[0] == 'v' || current[0] == 'V') current++;
+  return ota_version::isNewerThan(candidate, current);
 }
 
 const std::string& OtaUpdater::getLatestVersion() const { return latestVersion; }

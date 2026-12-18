@@ -84,6 +84,10 @@ def inject_version(env):
         'picco', 'onepage'
     ):
         return
+    if hasattr(env, 'GetProjectOption'):
+        build_flags = env.GetProjectOption('build_flags') or []
+        if any('CROSSPOINT_VERSION' in str(f) for f in build_flags):
+            return
 
     project_dir = env['PROJECT_DIR']
     base_version = get_base_version(project_dir)
